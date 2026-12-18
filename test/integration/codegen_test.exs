@@ -64,9 +64,11 @@ defmodule C3nif.IntegrationTest.CodegenTest do
   fn ErlNifTerm internal_echo(
       ErlNifEnv* raw_env,
       CInt argc,
-      ErlNifTerm* argv
+      ErlNifTerm* args
   ) {
-      return argv[0];
+      // A parameter not named argv, written through, must still compile.
+      args[0] = args[0];
+      return args[0];
   }
   """
 

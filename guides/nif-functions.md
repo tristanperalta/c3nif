@@ -41,6 +41,12 @@ fn ErlNifTerm add(
 | `name` | string | Custom Elixir function name |
 | `dirty` | `cpu` or `io` | Run on dirty scheduler |
 
+### `argv` Is Marked Non-Null
+
+The annotation is a C3 contract, so c3c's static analysis checks the function. Unless the contract says otherwise, it warns that `argv[0]` may dereference a null pointer. c3nif adds `@param [&inout] argv` to the contract of every NIF with an arity of 1 or more before compiling, so you don't need to write it. It uses whatever name your third parameter has, and `inout` keeps the array writable. If your contract already has an `@param` for that parameter, c3nif leaves it as you wrote it.
+
+c3nif prints any warnings c3c reports during a successful build.
+
 ### Custom Function Names
 
 Use `name` to expose a different name to Elixir:

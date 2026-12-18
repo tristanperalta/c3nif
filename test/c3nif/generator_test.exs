@@ -2,6 +2,7 @@ defmodule C3nif.GeneratorTest do
   use ExUnit.Case, async: true
 
   alias C3nif.Generator
+  alias C3nif.Parser
   alias C3nif.Parser.{Callbacks, NifFunction}
 
   describe "generate_entry/3" do
@@ -171,6 +172,120 @@ defmodule C3nif.GeneratorTest do
       result = Generator.generate_complete(user_code, "Elixir.Test", nifs, callbacks)
 
       assert result =~ user_code
+    end
+  end
+
+  describe "annotate_argv/1" do
+    defp line_count(code), do: code |> String.split("\n") |> length()
+
+    test "adds @param [&inout] argv to a one-line nif: contract" do
+      code = """
+      <* nif: arity = 2 *>
+      fn ErlNifTerm add(ErlNifEnv* env, CInt argc, ErlNifTerm* argv) {
+          return argv[0];
+      }
+      """
+
+      result = Generator.annotate_argv(code)
+
+      assert result =~ "<* nif: arity = 2\n @param [&inout] argv *> fn ErlNifTerm add("
+      assert line_count(result) == line_count(code)
+    end
+
+    test "puts the directive before a *> on its own line" do
+      code = """
+      <*
+       Adds two numbers.
+       nif: arity = 2
+      *>
+      fn ErlNifTerm add(ErlNifEnv* env, CInt argc, ErlNifTerm* argv) {
+          return argv[0];
+      }
+      """
+
+      result = Generator.annotate_argv(code)
+
+      assert result =~ "nif: arity = 2\n@param [&inout] argv *>\nfn ErlNifTerm add("
+      assert line_count(result) == line_count(code)
+    end
+
+    test "keeps name and dirty fields, and the parsed metadata" do
+      code = """
+      <* nif: name = "heavy", arity = 1, dirty = cpu *>
+      fn ErlNifTerm heavy_compute(ErlNifEnv* env, CInt argc, ErlNifTerm* argv) {
+          return argv[0];
+      }
+      """
+
+      result = Generator.annotate_argv(code)
+
+      assert result =~
+               ~s{<* nif: name = "heavy", arity = 1, dirty = cpu\n @param [&inout] argv *>}
+
+      assert Parser.parse(result) == Parser.parse(code)
+    end
+
+    test "leaves arity 0 NIFs untouched" do
+      code = """
+      <* nif: arity = 0 *>
+      fn ErlNifTerm hello(ErlNifEnv* env, CInt argc, ErlNifTerm* argv) {
+          return argv[0];
+      }
+      """
+
+      assert Generator.annotate_argv(code) == code
+    end
+
+    test "leaves a contract that already has an @param for argv untouched" do
+      code = """
+      <*
+       nif: arity = 1
+       @param [in] argv
+      *>
+      fn ErlNifTerm echo(ErlNifEnv* env, CInt argc, ErlNifTerm* argv) {
+          return argv[0];
+      }
+      """
+
+      assert Generator.annotate_argv(code) == code
+    end
+
+    test "uses the name of the NIF's third parameter" do
+      code = """
+      <* nif: arity = 1 *>
+      fn ErlNifTerm echo(ErlNifEnv* env, CInt argc, ErlNifTerm* args) {
+          return args[0];
+      }
+      """
+
+      assert Generator.annotate_argv(code) =~ "<* nif: arity = 1\n @param [&inout] args *> fn"
+    end
+
+    test "still adds the directive when argv is only mentioned in the description" do
+      code = """
+      <* Returns argv[0]. nif: arity = 1 *>
+      fn ErlNifTerm echo(ErlNifEnv* env, CInt argc, ErlNifTerm* argv) {
+          return argv[0];
+      }
+      """
+
+      assert Generator.annotate_argv(code) =~ "@param [&inout] argv *> fn"
+    end
+
+    test "leaves contracts on other functions untouched" do
+      code = """
+      <* @param [&in] p *>
+      fn int helper(int* p) {
+          return *p;
+      }
+
+      <* nif: arity = 1 *>
+      fn int not_a_nif(int x) {
+          return x;
+      }
+      """
+
+      assert Generator.annotate_argv(code) == code
     end
   end
 end

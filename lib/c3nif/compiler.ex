@@ -326,7 +326,10 @@ defmodule C3nif.Compiler do
     else
       # Module is an atom like Elixir.MyModule - convert to string form
       module_name = to_string(module)
-      Generator.generate_complete(c3_code, module_name, nifs, callbacks)
+
+      c3_code
+      |> Generator.annotate_argv()
+      |> Generator.generate_complete(module_name, nifs, callbacks)
     end
   end
 end

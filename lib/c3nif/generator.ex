@@ -88,6 +88,61 @@ defmodule C3nif.Generator do
     "#{user_code}\n\n#{entry_code}"
   end
 
+  # A `<* ... *>` contract directly followed by a NIF signature; the lookahead
+  # captures the name of the third (`ErlNifTerm*`) parameter. The contract body
+  # cannot contain `*>`, so each match covers exactly one block.
+  @nif_contract_pattern ~r/<\*((?:(?!\*>)[\s\S])*)\*>(\s*)(?=fn\s+ErlNifTerm\s+\w+\s*\(\s*ErlNifEnv\s*\*[^,)]*,[^,)]*,[^,)*]*\*\s*(\w+)\s*\))/
+  @nif_marker_pattern ~r/\bnif\s*:/
+  @arity_pattern ~r/\barity\s*=\s*(\d+)/
+
+  @doc """
+  Mark the argument array as non-null in the contract of every annotated NIF.
+
+  The `<* nif: ... *>` annotation is a C3 contract, and c3c's static analysis
+  warns that `argv[0]` may dereference a null pointer unless the contract
+  declares the parameter non-null. This adds `@param [&inout] <name>` for the
+  NIF's third parameter to `nif:` contracts with arity 1 or more that have no
+  `@param` for it yet. `&inout` keeps the array writable.
+
+  A contract directive must start its own line, so the inserted line is paid
+  for by removing the line break between `*>` and `fn`: line numbers in c3c
+  diagnostics still match the user's source.
+  """
+  @spec annotate_argv(String.t()) :: String.t()
+  def annotate_argv(c3_code) do
+    Regex.replace(@nif_contract_pattern, c3_code, fn whole, content, gap, param ->
+      if needs_param?(content, param) do
+        add_param(content, gap, param)
+      else
+        whole
+      end
+    end)
+  end
+
+  defp needs_param?(content, param) do
+    String.match?(content, @nif_marker_pattern) and
+      not String.match?(content, ~r/@param\b[^\n]*\b#{param}\b/) and
+      case Regex.run(@arity_pattern, content) do
+        [_, arity] -> String.to_integer(arity) > 0
+        nil -> false
+      end
+  end
+
+  defp add_param(content, gap, param) do
+    trimmed = String.trim_trailing(content)
+    tail = binary_part(content, byte_size(trimmed), byte_size(content) - byte_size(trimmed))
+    directive = "@param [&inout] #{param}"
+
+    if String.contains?(tail, "\n") do
+      # `*>` already sits on its own line: put the directive in front of it.
+      "<*#{content}#{directive} *>#{gap}"
+    else
+      gap = String.replace(gap, "\n", "", global: false)
+      gap = if gap == "", do: " ", else: gap
+      "<*#{trimmed}\n #{directive} *>#{gap}"
+    end
+  end
+
   # ===========================================================================
   # Private Functions
   # ===========================================================================
