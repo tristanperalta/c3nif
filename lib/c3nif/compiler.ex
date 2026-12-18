@@ -189,7 +189,8 @@ defmodule C3nif.Compiler do
     c3c_args = if target, do: ["build", "--target", target], else: ["build"]
 
     case run_c3c(c3c_args, cd: output_dir) do
-      {:ok, _output} ->
+      {:ok, output} ->
+        report_warnings(module, output)
         lib_name = "#{module}#{lib_extension_for_target(target)}"
         {:ok, Path.join([output_dir, "build", lib_name])}
 
@@ -213,6 +214,25 @@ defmodule C3nif.Compiler do
       {output, 0} -> {:ok, output}
       {output, exit_code} -> {:error, {exit_code, output}}
     end
+  end
+
+  defp report_warnings(module, output) do
+    case warning_lines(output) do
+      [] ->
+        :ok
+
+      lines ->
+        Mix.shell().info(Enum.join(["c3c warnings for #{module}:" | lines], "\n"))
+    end
+  end
+
+  @doc false
+  # The `warning:` lines of c3c's output.
+  @spec warning_lines(String.t()) :: [String.t()]
+  def warning_lines(output) do
+    output
+    |> String.split("\n")
+    |> Enum.filter(&String.contains?(&1, "warning:"))
   end
 
   defp lib_extension_for_target(nil), do: C3nif.nif_extension()

@@ -37,4 +37,22 @@ defmodule C3nif.CompilerTest do
       assert String.contains?(dir, "SomeModule")
     end
   end
+
+  describe "warning_lines/1" do
+    test "returns only c3c warning lines" do
+      output = """
+      Program linked to executable 'build/x'.
+      /tmp/x.c3:15:28: warning: This may dereference a null pointer.
+      Dynamic library 'build/x.so' created.
+      """
+
+      assert Compiler.warning_lines(output) == [
+               "/tmp/x.c3:15:28: warning: This may dereference a null pointer."
+             ]
+    end
+
+    test "returns nothing for clean output" do
+      assert Compiler.warning_lines("Dynamic library 'build/x.so' created.\n") == []
+    end
+  end
 end
