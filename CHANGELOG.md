@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.1] - 2026-12-18
+
+Support for c3c 0.8.8.
+
+### Fixed
+
+- **No null-pointer warnings from c3c 0.8.8 on annotated NIFs.** The
+  `<* nif: ... *>` annotation is a C3 contract, so c3c 0.8.8 analyzes the
+  function and warns that `argv[0]` may dereference a null pointer. Codegen now
+  adds `@param [&inout] <name>` for the NIF's argument array to every `nif:`
+  contract with arity 1 or more, using the parameter's own name. The array stays
+  writable, a contract that already has an `@param` for it is left alone, and
+  line numbers in c3c diagnostics still match your source.
+- The installation snippet in the README now points at the current version.
+
+### Changed
+
+- **c3c warnings are now shown.** A successful NIF build used to discard the
+  compiler's output. c3nif now prints any warnings c3c reports.
+
 ## [0.4.0] - 2026-06-14
 
 Elixir 1.20 and Erlang/OTP 29 support, plus safer atom creation.

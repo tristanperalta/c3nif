@@ -55,7 +55,7 @@ Add `c3nif` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:c3nif, "~> 0.1.0"}
+    {:c3nif, "~> 0.4.1"}
   ]
 end
 ```
